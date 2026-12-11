@@ -63,6 +63,7 @@ passed=[false,false];last=null;hide();
 }
 
 function hide(){hidden=true;render()}
+  function revealCards(){hidden=false;render()}
 function note(t){logs.unshift(t)}
 
 function add(p,n,why){
@@ -92,7 +93,7 @@ $('count').textContent=phase==='peg'?'Count: '+total+' | '+seq.map(c=>ranks[c.r]
 
 $('hand').innerHTML=hidden||phase==='over'||phase==='show'?'':hands[turn].map((c,i)=>card(c,i,true)).join('');
 
-$('actions').innerHTML=phase==='over'?'':phase==='show'?'<button onclick="dealer=1-dealer;deal()">Next hand</button>':hidden?'<button onclick="hidden=false;render()">Reveal my cards</button>':phase==='discard'?'<button onclick="discard()">Discard selected cards</button>':!hands[turn].some(c=>val(c)+total<=31)?'<button onclick="go()">Go</button>':'';
+$('actions').innerHTML=phase==='over'?'':phase==='show'?'<button onclick="dealer=1-dealer;deal()">Next hand</button>':hidden?'<button onclick="revealCards()">Reveal my cards</button>':phase==='discard'?'<button onclick="discard()">Discard selected cards</button>':!hands[turn].some(c=>val(c)+total<=31)?'<button onclick="go()">Go</button>':'';
 
 $('log').textContent=logs.slice(0,14).join('\n');
 }
