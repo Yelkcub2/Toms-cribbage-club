@@ -1,0 +1,215 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tom’s Cribbage Club</title>
+<style>
+body{background:#123e30;color:#fff4d8;font:18px system-ui;text-align:center;margin:20px}
+h1{font-family:Georgia}
+button{cursor:pointer;border:0;border-radius:8px;padding:12px;margin:5px;font-size:17px}
+.card{background:#fffdf4;color:#222;width:65px;height:92px;font:bold 25px Georgia;box-shadow:0 3px 5px #0005}
+.red{color:#b22222}
+.sel{outline:4px solid gold;transform:translateY(-7px)}
+#board{background:#d4aa72;border-radius:16px;padding:14px;max-width:720px;margin:auto;color:#352416}
+.track{display:grid;grid-template-columns:repeat(31,1fr);gap:4px;margin:7px 0}
+.hole{aspect-ratio:1;border-radius:50%;background:#88663e;max-width:15px}
+.log{max-width:650px;margin:15px auto;text-align:left;font-size:15px;white-space:pre-line}
+#hand{min-height:110px}
+small{color:#cbd9cd}
+</style>
+</head>
+<body>
+<h1>Tom’s Cribbage Club</h1>
+<p>Good Cards. Good Friends.</p>
+<small>Version 1.0 • Local two-player practice • Pass the device between turns</small>
+<div id="board"></div>
+<h3 id="status"></h3>
+<div id="starter"></div>
+<p id="count"></p>
+<div id="hand"></div>
+<div id="actions"></div>
+<div class="log" id="log"></div>
+<button onclick="if(confirm('Start a new game?'))start()">New game</button>
+<script>
+const $=id=>document.getElementById(id);
+const names=['Tom','Friend'];
+const ranks=['','A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+const suits=['♠','♥','♣','♦'];
+let score,prev,dealer,hands,crib,cut,turn,phase,selected,seq,total,passed,last,logs,hidden,original;
+const val=c=>Math.min(c.r,10);
+
+function shuffle(a){
+for(let i=a.length-1;i>0;i--){
+let j=Math.floor(Math.random()*(i+1));
+[a[i],a[j]]=[a[j],a[i]];
+}
+return a;
+}
+
+function start(){
+score=[0,0];prev=[0,0];
+dealer=Math.random()<.5?0:1;
+logs=[];deal();
+}
+
+function deal(){
+let d=shuffle(suits.flatMap(s=>Array.from({length:13},(_,i)=>({s,r:i+1}))));
+hands=[d.splice(0,6),d.splice(0,6)];
+crib=[];cut=d.pop();
+turn=1-dealer;phase='discard';
+selected=[];seq=[];total=0;
+passed=[false,false];last=null;hide();
+}
+
+function hide(){hidden=true;render()}
+function note(t){logs.unshift(t)}
+
+function add(p,n,why){
+if(!n||phase==='over')return;
+prev[p]=score[p];score[p]+=n;
+note(names[p]+' +'+n+' — '+why);
+if(score[p]>=121){
+phase='over';hidden=false;
+note(names[p]+' wins!');
+}
+}
+
+function card(c,i,click){
+return `<button class="card ${'♥♦'.includes(c.s)?'red':''} ${selected.includes(i)&&click?'sel':''}" ${click?`onclick="choose(${i})"`:''}>${ranks[c.r]}<br>${c.s}</button>`;
+}
+
+function render(){
+$('board').innerHTML=names.map((n,p)=>`<b>${n}: ${score[p]}</b>`+Array.from({length:4},(_,r)=>`<div class=track>${Array.from({length:r===3?29:31},(_,i)=>{
+let k=r*31+i;
+return `<span class=hole style="${k===Math.min(score[p],121)?'background:'+(p?'#1955b9':'#b21f30'):k===prev[p]?'background:#f9e4b5':''}"></span>`;
+}).join('')}</div>`).join('')).join('');
+
+$('status').textContent=phase==='over'?names[score[0]>=121?0:1]+' wins!':phase==='show'?'Hand scoring complete':names[turn]+(phase==='discard'?' — discard two cards':' — play a card');
+
+$('starter').innerHTML=phase==='discard'||phase==='over'?'':'Starter: '+card(cut,-1,false);
+$('count').textContent=phase==='peg'?'Count: '+total+' | '+seq.map(c=>ranks[c.r]+c.s).join(' '):'Dealer: '+names[dealer];
+
+$('hand').innerHTML=hidden||phase==='over'||phase==='show'?'':hands[turn].map((c,i)=>card(c,i,true)).join('');
+
+$('actions').innerHTML=phase==='over'?'':phase==='show'?'<button onclick="dealer=1-dealer;deal()">Next hand</button>':hidden?'<button onclick="hidden=false;render()">Reveal my cards</button>':phase==='discard'?'<button onclick="discard()">Discard selected cards</button>':!hands[turn].some(c=>val(c)+total<=31)?'<button onclick="go()">Go</button>':'';
+
+$('log').textContent=logs.slice(0,14).join('\n');
+}
+
+function choose(i){
+if(hidden)return;
+if(phase==='discard'){
+if(selected.includes(i))selected=selected.filter(x=>x!==i);
+else if(selected.length<2)selected.push(i);
+render();
+}else if(phase==='peg')play(i);
+}
+
+function discard(){
+if(selected.length!==2)return;
+for(let i of selected.sort((a,b)=>b-a))crib.push(hands[turn].splice(i,1)[0]);
+selected=[];
+if(crib.length===2){turn=dealer;hide();return}
+original=hands.map(h=>h.slice());
+phase='peg';turn=1-dealer;
+if(cut.r===11)add(dealer,2,'heels');
+if(phase!=='over')hide();else render();
+}
+
+function play(i){
+let c=hands[turn][i];
+if(!c||total+val(c)>31)return;
+hands[turn].splice(i,1);
+seq.push(c);total+=val(c);last=turn;
+let n=0,why=[];
+if(total===15||total===31){
+n+=2;why.push(String(total));
+}
+let pairs=1;
+for(let j=seq.length-2;j>=0&&seq[j].r===c.r;j--)pairs++;
+if(pairs>1){
+n+=pairs*(pairs-1);why.push('matching ranks');
+}
+for(let k=seq.length;k>=3;k--){
+let a=seq.slice(-k).map(c=>c.r).sort((a,b)=>a-b);
+if(new Set(a).size===k&&a[k-1]-a[0]===k-1){
+n+=k;why.push('run of '+k);break;
+}
+}
+add(turn,n,why.join(', '));
+if(phase==='over'){render();return}
+if(total===31){resetCount();return}
+if(!hands[0].length&&!hands[1].length){
+add(turn,1,'last card');finish();return;
+}
+let other=1-turn;
+if(!passed[other]&&hands[other].length){
+turn=other;hide();
+}else if(hands[turn].some(c=>val(c)+total<=31)){
+render();
+}else{
+passed[turn]=true;endCount();
+}
+}
+
+function go(){
+if(hands[turn].some(c=>val(c)+total<=31))return;
+passed[turn]=true;
+let o=1-turn;
+if(!passed[o]&&hands[o].some(c=>val(c)+total<=31)){
+turn=o;hide();
+}else endCount();
+}
+
+function endCount(){
+if(last!==null)add(last,1,'go / last card');
+resetCount();
+}
+
+function resetCount(){
+if(phase==='over'){render();return}
+let next=last===null?1-dealer:1-last;
+seq=[];total=0;passed=[false,false];last=null;
+if(!hands[0].length&&!hands[1].length){
+finish();return;
+}
+turn=hands[next].length?next:1-next;
+hide();
+}
+
+function tally(h,isCrib){
+let a=[...h,cut],f=0,p=0,r=0,flush=0,nob=0;
+for(let m=1;m<32;m++){
+let b=a.filter((_,i)=>m&(1<<i));
+if(b.reduce((s,c)=>s+val(c),0)===15)f+=2;
+if(b.length===2&&b[0].r===b[1].r)p+=2;
+}
+for(let k=5;k>=3;k--){
+let count=0;
+for(let m=1;m<32;m++){
+let b=a.filter((_,i)=>m&(1<<i)).map(c=>c.r).sort((a,b)=>a-b);
+if(b.length===k&&new Set(b).size===k&&b[k-1]-b[0]===k-1)count++;
+}
+if(count){r=k*count;break}
+}
+if(h.every(c=>c.s===h[0].s))flush=cut.s===h[0].s?5:isCrib?0:4;
+if(h.some(c=>c.r===11&&c.s===cut.s))nob=1;
+return [f+p+r+flush+nob,`fifteens ${f}, pairs ${p}, runs ${r}, flush ${flush}, nobs ${nob}`];
+}
+
+function finish(){
+if(phase==='over'){render();return}
+for(let [p,h,c] of [[1-dealer,original[1-dealer],false],[dealer,original[dealer],false],[dealer,crib,true]]){
+let [n,why]=tally(h,c);
+note((c?'Crib':names[p]+' hand')+': '+h.map(x=>ranks[x.r]+x.s).join(' ')+' — '+n+' points ('+why+')');
+add(p,n,c?'crib':'hand');
+if(phase==='over')break;
+}
+if(phase!=='over')phase='show';
+hidden=false;render();
+}
+start();
+</script>
+</body>
+</html>
